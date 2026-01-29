@@ -1,4 +1,4 @@
-﻿<#
+<#
   Copyright 2024 09Catho
 
   Licensed under the Apache License, Version 2.0 (the "License");
@@ -96,6 +96,55 @@ $global:ScrcpyPath = ''
 $global:IpAddress = ''
 $global:adbPath = ''
 
+$ConfigFile = Join-Path $PSScriptRoot "settings.json"
+
+function Load-Settings {
+    if (Test-Path $ConfigFile) {
+        try {
+            $json = Get-Content $ConfigFile -Raw | ConvertFrom-Json
+            if ($json.ScrcpyPath -and (Test-Path $json.ScrcpyPath)) {
+                $global:ScrcpyPath = $json.ScrcpyPath
+                $ScrcpyPathLabel.Text = $global:ScrcpyPath
+                $global:adbPath = Join-Path (Split-Path $global:ScrcpyPath) 'adb.exe'
+            }
+            if ($json.IpAddress) {
+                $global:IpAddress = $json.IpAddress
+                $IpAddressTextBox.Text = $global:IpAddress
+            }
+        } catch {
+            Write-Host "Error loading settings: $_"
+        }
+    }
+}
+
+function Save-Settings {
+    $settings = @{
+        ScrcpyPath = $global:ScrcpyPath
+        IpAddress = $IpAddressTextBox.Text
+    }
+    $settings | ConvertTo-Json | Set-Content $ConfigFile
+}
+
+function Auto-Detect-Scrcpy {
+    if (-not [string]::IsNullOrWhiteSpace($global:ScrcpyPath)) { return }
+
+    $searchPaths = @(
+        $PSScriptRoot,
+        (Join-Path $PSScriptRoot "scrcpy"),
+        (Join-Path $PSScriptRoot "bin")
+    )
+
+    foreach ($path in $searchPaths) {
+        $exe = Join-Path $path "scrcpy.exe"
+        if (Test-Path $exe) {
+            $global:ScrcpyPath = $exe
+            $ScrcpyPathLabel.Text = $global:ScrcpyPath
+            $global:adbPath = Join-Path (Split-Path $global:ScrcpyPath) 'adb.exe'
+            break
+        }
+    }
+}
+
 # Browse Button Click Event
 $BrowseButton.Add_Click({
     [System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null
@@ -137,6 +186,7 @@ $ConnectButton.Add_Click({
     $adbConnectResult = & $global:adbPath connect $global:IpAddress
 
     if ($adbConnectResult -match 'connected to') {
+        Save-Settings
         # Start scrcpy.exe
         Start-Process -FilePath $global:ScrcpyPath
 
@@ -160,6 +210,10 @@ $DisconnectButton.Add_Click({
 
     [System.Windows.MessageBox]::Show("Disconnected device(s).`n$adbDisconnectResult", 'Info', 'OK', 'Information')
 })
+
+# Load settings and auto-detect scrcpy
+Load-Settings
+Auto-Detect-Scrcpy
 
 # Show the window
 $Window.ShowDialog()
